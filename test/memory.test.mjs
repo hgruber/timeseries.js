@@ -111,3 +111,80 @@ test('clearAll resets the free list too, so ids start from zero again', async ()
   assert.equal(ts.getData().length, 1, 'after clearAll the first push must land in slot 0');
   assert.equal(ts.getActiveData().length, 1);
 });
+
+// ── Overlapping non-stacked blocks ───────────────────────────────────────────
+// A trailing poll re-fetches the bin at the tail of the live block. For
+// multiline/multipoint/waterfall `pushData` used to release the whole old
+// block on any overlap, deleting every earlier slot it already held.
+
+function lineBlock(startSlot, values) {
+  const data = {};
+  for (const [slot, value] of Object.entries(values)) data[slot] = { s1: value };
+  return {
+    name: 'line', type: 'multiline',
+    interval_start: start + startSlot * INTERVAL, interval: INTERVAL,
+    count: Object.keys(data).length, min: 0, max: 0, data,
+  };
+}
+
+function liveBlocks(ts) { return ts.getData().filter(Boolean); }
+
+function slotValues(plot) {
+  const out = {};
+  for (const k of Object.keys(plot.data).sort((a, b) => a - b))
+    out[k] = plot.data[k].s1;
+  return out;
+}
+
+test('a trailing multiline block keeps the earlier slots of the live block', async () => {
+  const { ts, push } = await buildPolling();
+  push(lineBlock(0, { 0: 1, 1: 2, 2: 3 }));
+  push(lineBlock(2, { 0: 9 }));
+
+  const blocks = liveBlocks(ts);
+  assert.equal(blocks.length, 1, 'old block should be absorbed, not left beside the new one');
+  assert.equal(blocks[0].interval_start, start);
+  assert.deepEqual(slotValues(blocks[0]), { 0: 1, 1: 2, 2: 9 });
+  assert.equal(blocks[0].count, 3);
+  assert.equal(blocks[0].min, 1);
+  assert.equal(blocks[0].max, 9);
+});
+
+test('a new multiline block replaces an interior run and keeps both sides', async () => {
+  const { ts, push } = await buildPolling();
+  push(lineBlock(0, { 0: 10, 1: 20, 2: 30, 3: 40, 4: 50 }));
+  push(lineBlock(1, { 0: 21, 1: 31 }));
+
+  const blocks = liveBlocks(ts);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].interval_start, start);
+  assert.deepEqual(slotValues(blocks[0]), { 0: 10, 1: 21, 2: 31, 3: 40, 4: 50 });
+  assert.equal(blocks[0].count, 5);
+  assert.equal(blocks[0].min, 10);
+  assert.equal(blocks[0].max, 50);
+});
+
+test('a multiline block starting earlier absorbs a later old block', async () => {
+  const { ts, push } = await buildPolling();
+  push(lineBlock(3, { 0: 40, 1: 50 }));
+  push(lineBlock(2, { 0: 30, 1: 31 }));
+
+  const blocks = liveBlocks(ts);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].interval_start, start + 2 * INTERVAL);
+  assert.deepEqual(slotValues(blocks[0]), { 0: 30, 1: 31, 2: 50 });
+});
+
+test('a multipoint tail block keeps earlier slots too', async () => {
+  const { ts, push } = await buildPolling();
+  const old = lineBlock(0, { 0: 5, 1: 6 });
+  old.type = 'multipoint';
+  const next = lineBlock(1, { 0: 7 });
+  next.type = 'multipoint';
+  push(old);
+  push(next);
+
+  const blocks = liveBlocks(ts);
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(slotValues(blocks[0]), { 0: 5, 1: 7 });
+});

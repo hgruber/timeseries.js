@@ -199,7 +199,8 @@ drag-and-pin, `destroy()` unsubscribe, and registration with the chart so the `l
 reach it), `test/options.test.mjs`
 (option merging, statics, `zoom()` duration), `test/intervals.test.mjs` and
 `test/lttb.test.mjs` (both previously untested pure modules), `test/memory.test.mjs`
-(bounded growth of `data[]` under a polling source), `test/series.test.mjs`
+(bounded growth of `data[]` under a polling source, and non-stacked overlapping
+blocks absorbing their earlier slots instead of releasing them), `test/series.test.mjs`
 (series enumeration, visibility, y-axis rescaling, point hit test),
 `test/keyboard.test.mjs` (focusability, all four arrows and their shift variants, the
 five follow keys, the six calendar keys incl. the ISO-week and DST boundary cases, the two

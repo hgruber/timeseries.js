@@ -859,6 +859,7 @@ export default function TimeSeries(options) {
       // over it in prepare_grid — without bound across a long session.
       var id = freeSlots.length ? freeSlots.pop() : data.length;
       data[id] = plot;
+      var absorbed = false;
       // Then trim or remove old overlapping blocks. Scans every slot, not just
       // those below `id`, because a recycled id is not the highest index.
       for (var i = 0; i < data.length; i++) {
@@ -928,10 +929,56 @@ export default function TimeSeries(options) {
               }
               data[i].min = mn; data[i].max = mx;
             }
+          } else if (data[i].category !== 'point' && data[i].category !== 'span'
+                     && plot.category !== 'point' && plot.category !== 'span'
+                     && data[i].interval === plot.interval) {
+            // A non-stacked, non-banded binned renderer (multiline,
+            // multipoint, waterfall) draws each block on its own without
+            // coalescing, so a trimmed old block would bridge the slots the
+            // new block replaces. Absorb the old block's slots outside the
+            // new block's range into the new block instead of dropping the
+            // old block whole: a polling source that re-fetches only the
+            // tail bin would otherwise delete every earlier slot it already
+            // delivered. The new block wins inside [newStart, newEnd).
+            var baseStart = Math.min(plot.interval_start, data[i].interval_start);
+            if (baseStart !== plot.interval_start) {
+              var rebased = {};
+              for (var ps in plot.data) {
+                var pabs = plot.interval_start + (+ps) * plot.interval;
+                rebased[Math.round((pabs - baseStart) / plot.interval)] = plot.data[ps];
+              }
+              plot.data = rebased;
+              plot.interval_start = baseStart;
+            }
+            for (var os in data[i].data) {
+              var oabs = data[i].interval_start + (+os) * plot.interval;
+              var oms = oabs * 1000;
+              if (oms >= newStart && oms < newEnd) continue;
+              var okey = Math.round((oabs - baseStart) / plot.interval);
+              if (!(okey in plot.data)) plot.data[okey] = data[i].data[os];
+            }
+            releaseSlot(i);
+            absorbed = true;
           } else {
             releaseSlot(i);
           }
         }
+      }
+      if (absorbed) {
+        // Non-stacked, non-banded types: the extent is the individual series
+        // values, not a per-slot stack total (timeseries_multibar's rule).
+        var amn = Infinity, amx = -Infinity;
+        for (var as in plot.data) {
+          for (var aseries in plot.data[as]) {
+            var av = plot.data[as][aseries];
+            if (av == null) continue;
+            if (av < amn) amn = av;
+            if (av > amx) amx = av;
+          }
+        }
+        plot.count = Object.keys(plot.data).length;
+        plot.min = amn === Infinity ? 0 : amn;
+        plot.max = amx === -Infinity ? 0 : amx;
       }
       return id;
     },

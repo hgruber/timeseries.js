@@ -12,6 +12,18 @@ Each release section is used verbatim as the body of the matching
 [GitHub release](https://github.com/hgruber/timeseries.js/releases), so write it
 for a reader who has not seen the commits.
 
+## [0.10.10] - 2026-12-18
+
+### Fixed
+
+- **A trailing re-fetch no longer wipes a `multiline`, `multipoint` or `waterfall`
+  block.** `pushData` released an overlapping old block whole unless the type was
+  stacked or banded. A polling source that re-fetches only the newest bin therefore
+  lost every earlier slot of the live block as soon as the response overlapped it.
+  The new block now absorbs the old block's slots outside its own range (rebased onto
+  the earlier start, with the new values winning inside the range) and the old block
+  is released; `count`, `min` and `max` are recomputed for the merged block.
+
 ## [0.10.9] - 2026-09-15
 
 ### Fixed

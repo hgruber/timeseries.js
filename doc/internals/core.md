@@ -32,6 +32,14 @@ forever — and worse, those husks stayed in `activePlot` and were re-rendered e
 (1000 fetches → 1000 "active" blocks). A block trimmed down to `count === 0` is now
 released. `test/memory.test.mjs` guards this.
 
+**Non-stacked, non-banded overlapping blocks are absorbed, not released.** For `multiline`,
+`multipoint` and `waterfall`, a trimmed old block would bridge the slots the new block
+replaces (those renderers draw each block without coalescing). A tail re-fetch would also
+hit `releaseSlot()` on the whole old block, deleting earlier slots the source already
+delivered. `pushData` therefore copies the old block's slots outside `[newStart, newEnd)`
+into the new block (rebasing when the old block starts earlier) and releases the old one;
+the new block's values win inside its range. `test/memory.test.mjs` pins this too.
+
 The `hL` (holiday lookup) and `easterYears` caches are bounded by `HL_MAX`/`EASTER_MAX`
 and dropped wholesale on overflow; they key on dates actually requested, so panning across
 centuries would otherwise accumulate an entry per day and never release it.
