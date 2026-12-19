@@ -214,11 +214,19 @@ export function attachTooltip(ts, options) {
     if (ctx.color) title.appendChild(swatch(ctx.color));
     title.appendChild(span(ctx.label));
 
-    var meta = metaText(ctx);
+    // In crosshair mode every series row carries just its value — the interval
+    // appears once in the time row, so the hovered row and the following rows
+    // read the same way.
+    var meta = (ctx.multiSeries && typeof ctx.value === 'number')
+      ? valueFormat(ctx.value) : metaText(ctx);
     if (meta) {
       var m = span(meta, 'ts-tooltip-value');
       m.style.color = theme.tooltipText;
       m.style.fontWeight = '400';
+      if (ctx.multiSeries) {
+        m.style.marginLeft = 'auto';
+        m.style.paddingLeft = '10px';
+      }
       title.appendChild(m);
     }
     nodes.push(title);
@@ -245,6 +253,10 @@ export function attachTooltip(ts, options) {
     if (Array.isArray(ctx.value)) for (const row of ladderRows(ctx)) nodes.push(row);
 
     var when = timeText(ctx);
+    if (when && ctx.multiSeries) {
+      var iv = formatInterval(ctx.interval);
+      if (iv) when += ' · ' + iv;
+    }
     if (when) {
       var t = div('ts-tooltip-time');
       t.style.color = theme.tooltipMuted;
@@ -296,6 +308,14 @@ export function attachTooltip(ts, options) {
     return out;
   }
 
+  // The all-series tooltip is the crosshair read: only when the hover guide
+  // line is on. With it off a multiline block is single-series like every
+  // other plot.
+  function isMultiSeries(plot) {
+    if (!plot || plot.type !== 'multiline') return false;
+    return typeof ts.getHoverLine !== 'function' || ts.getHoverLine();
+  }
+
   function buildCtx(plot, n, key, value, clamped) {
     var rawKey = String(key);
     var label = opts.labelFor
@@ -309,13 +329,15 @@ export function attachTooltip(ts, options) {
       : resolveColor(plot, rawKey, 0.9);
     var interval = (plot.category !== 'point' && plot.category !== 'span'
       && typeof plot.interval === 'number') ? plot.interval : null;
+    var multi = isMultiSeries(plot);
 
     var ctx = {
       ts: ts, plot: plot, n: n, key: rawKey, value: value,
       label: label, color: color, time: hitTime(plot, n, value),
       interval: interval, colors: theme,
       clamped: clamped === true,
-      otherSeries: otherSeries(plot, n, rawKey),
+      multiSeries: multi,
+      otherSeries: multi ? otherSeries(plot, n, rawKey) : [],
     };
     ctx.defaultContent = function () { return defaultContent(ctx); };
     return ctx;

@@ -224,11 +224,12 @@ and absent under `false`, no riser across a slot gap, whiskers and caps, the dod
 when a series is hidden, ladder-mode vs. `roles` candles — plus, on a real instance, the
 y-extent test that **fails without `values: 'array'`**, the `pushData` concat of overlapping
 ladder blocks, the hit test for all four types, and the tooltip's rung rows),
-`test/unstacked-hover.test.mjs` (hit testing for the un-stacked scalar types: interpolated
-`multiline` lines, both step shapes, hidden series, rate-scale `_vscale`, binned `multipoint`
-markers, `stackarea` staying stacked, and the all-series multiline tooltip),
-`test/hover-line.test.mjs` (the dashed hover guide: slot-centre position, dash restoration,
-option off, runtime toggle, miss/mouseleave clearing),
+`test/unstacked-hover.test.mjs` (hit testing for the un-stacked scalar types: proximity
+`multiline` lines, interpolation, step shapes, hidden series, rate-scale `_vscale`, binned
+`multipoint` markers, `stackarea` staying stacked, the multiline crosshair across the whole
+plot, single-series fallback with the guide off, and the all-series value-only tooltip),
+`test/hover-line.test.mjs` (the dashed hover guide: slot-centre and measured-vertex/step
+positions, dash restoration, option off, runtime toggle, miss/mouseleave clearing),
 `test/area-types.test.mjs` (the area family: the exact path `multiline` traces under each
 `step` mode — including the trailing segment that carries the last value across its own bin
 — that `fill` closes on the zero line *under* the stroke and clamps to the plot box, that a

@@ -1028,12 +1028,16 @@ function segmentDist2(px, py, ax, ay, bx, by) {
  * against the renderer's own scaled Y, and the nearest visible series within
  * `POINT_RADIUS[type] + 2` wins.
  *
+ * `anyY` drops the proximity tolerance and returns the series whose drawn
+ * line is nearest the pointer at `x` — used for the multiline crosshair, where
+ * the whole plot selects the time section rather than only the ink near it.
+ *
  * Returns `{ n, key, value, d2 }` or null. `value` is the raw value of the
  * slot named by `n` — the same contract the other hit branches deliver.
  */
-export function hitLine(plot, x, y, rctx) {
+export function hitLine(plot, x, y, rctx, anyY) {
   var step = (plot.step === 'after' || plot.step === 'before') ? plot.step : null;
-  var grab = (POINT_RADIUS[plot.type] || POINT_RADIUS.default) + 2;
+  var grab = anyY ? Infinity : (POINT_RADIUS[plot.type] || POINT_RADIUS.default) + 2;
   var grab2 = grab * grab;
   var hidden = rctx.hidden;
   var best = null;

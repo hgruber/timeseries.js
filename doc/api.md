@@ -258,11 +258,16 @@ keeps deciding for itself, in both directions. `toggleClampOutliers()` returns t
 in force so a host's button can relabel itself without reading the setting back; the `c` key
 calls the same method. See [Configuration → Outlier clamping](configuration.md#outlier-clamping).
 
-The hover guide (`hoverLine`, on by default) marks the x-axis section the pointer is over:
-the centre of the hovered bin for binned plots, or the point's x for point plots. It is
-stored as a timestamp rather than a pixel, so zooming or resizing moves the line with the
-section it names. It is hidden over spans, cleared on a miss or when leaving the canvas,
-and drawn in `colors.hoverLine`. See [Configuration](configuration.md) for the option.
+The hover guide (`hoverLine`, on by default) marks the hovered value: the measured vertex
+(slot start) for a plain `multiline` or binned `multipoint`, the bin centre for a stepped
+line and for bar-like plots, the point's own x for point plots. It is stored as a timestamp
+rather than a pixel, so zooming or resizing moves the line with the section it names. It
+is hidden over spans, cleared on a miss or when leaving the canvas, and drawn in
+`colors.hoverLine`. With the guide on, `multiline`/`multistep` becomes a crosshair: the
+pointer anywhere in the plot selects that x-section, and the tooltip lists every visible
+series at the slot (value only per row, interval once in the time row). With the guide off,
+the line is hidden and each plot keeps its single-series proximity tooltip — see
+[Configuration](configuration.md) for the option.
 
 See [Configuration → Colours and themes](configuration.md#colours-and-themes) for the palette keys.
 

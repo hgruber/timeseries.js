@@ -16,14 +16,18 @@ for a reader who has not seen the commits.
 
 ### Added
 
-- **Hover guide line and all-series tooltip for `multiline`.** The new `hoverLine`
-  option (default `true`) draws a subtle dashed vertical guide at the x-axis section
-  under the pointer — the hovered bin's centre for binned plots, the point's x for point
-  plots — stored by timestamp so it follows the section through zoom and resize.
-  `ts.setHoverLine(on)` / `ts.getHoverLine()` / `ts.toggleHoverLine()` switch it at
-  runtime, and `colors.hoverLine` themes it. For a `multiline` block the shipped tooltip
-  now lists every other visible series' value at the hovered slot as muted rows beneath
-  the hit series' title row; hidden and non-numeric series are left out.
+- **Hover guide line and multiline crosshair.** The new `hoverLine` option (default
+  `true`) draws a subtle dashed vertical guide where the hovered value actually sits: the
+  measured vertex (slot start) for a plain `multiline` or a binned `multipoint`, the
+  bin's centre for stepped (`step: 'after'`/`'before'`) and stacked/bar plots, and the
+  point's own x for point plots. It is stored by timestamp, so zoom and resize move it
+  with the section it names. `ts.setHoverLine(on)` / `ts.getHoverLine()` /
+  `ts.toggleHoverLine()` switch it at runtime, and `colors.hoverLine` themes it.
+  With the guide on, `multiline`/`multistep` is a crosshair: the pointer anywhere in the
+  plot selects the x-section under it, and the shipped tooltip lists every visible series
+  at that slot — each row showing the value only, the interval once in the time row.
+  With the guide off, the line is hidden and every plot keeps its single-series
+  proximity tooltip, one series at a time.
 
 ### Fixed
 

@@ -64,14 +64,28 @@ function recordingContext() {
   return { c, strokes, get dash() { return dash; } };
 }
 
+function freshLines(step) {
+  const data = {};
+  for (let i = 0; i < COUNT; i++) data[i] = { s1: 40, s2: 20 };
+  const p = {
+    'source-type': 'artificial',
+    name: 'test', type: 'multiline',
+    interval_start: start, interval: INTERVAL, count: COUNT,
+    min: 0, max: 40, data,
+  };
+  if (step) p.step = step;
+  return p;
+}
+
 let nextId = 0;
-async function build(opts) {
+async function build(opts, sources) {
   const id = 'hoverline-' + (nextId++);
   const canvas = makeCanvas(id);
   const rec = recordingContext();
   canvas.getContext = () => rec.c;
   const ts = new TimeSeries(Object.assign(
-    { canvas: id, sources: [freshBars()], initialView: null }, opts || {}));
+    { canvas: id, sources: sources || [freshBars()], initialView: null },
+    opts || {}));
   await setView(ts, start * 1000, (start + COUNT * INTERVAL) * 1000);
   return { ts, canvas, rec };
 }
@@ -159,4 +173,25 @@ test('a miss clears the guide', async () => {
     clientY: area.margin.top + 2,
   });
   assert.equal(guides(rec, ts).length, 0, 'empty space above the bars hides it');
+});
+
+test('the guide sits at the measured vertex for multiline and mid-bin for steps', async () => {
+  // Pointer inside slot 5 (80% across) — the guide does not follow the pointer.
+  for (const step of [null, 'after']) {
+    const { ts, canvas, rec } = await build(undefined, [freshLines(step)]);
+    const area = ts.getPlotArea();
+    const vp = ts.getViewport();
+    const px = ((start + 5 * INTERVAL + INTERVAL * 0.8) * 1000 - vp.tmin)
+      / (vp.tmax - vp.tmin) * area.plotWidth + area.margin.left;
+    rec.strokes.length = 0;
+    canvas.onmousemove({ clientX: px, clientY: area.margin.top + area.plotHeight - 5 });
+
+    const g = guides(rec, ts);
+    assert.equal(g.length, 1, `${step || 'plain'}: guide missing`);
+    const expected = xOf(ts)(step
+      ? (start + 5 * INTERVAL + INTERVAL / 2) * 1000
+      : (start + 5 * INTERVAL) * 1000);
+    assert.ok(Math.abs(g[0].path[0].x - expected) < 0.01,
+      `${step || 'plain'}: guide at ${g[0].path[0].x}, expected ${expected}`);
+  }
 });

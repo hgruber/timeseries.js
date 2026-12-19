@@ -425,17 +425,27 @@ and the stacked branch is gated on `isStackedType()`:
   distance to markers at each slot's left edge, clamped markers at the shaft position, with
   `POINT_RADIUS[type] + 2` as tolerance. Both honour `hiddenSeries`, and `plotHitCtx()` in
   `timeseries.js` applies the block's `_vscale` to Y exactly as `scaledCtx` does.
+- **The hover guide turns multiline into a crosshair.** With `hoverLine` on, `get_element`
+  resolves a multiline block by the slot under the pointer's x (`hitLine(…, anyY)` only
+  picks the nearest line for the title row) and returns that slot's series/value, so the
+  tooltip works across the whole plot instead of only near the ink. With the guide off the
+  branch falls back to the proximity hit (`hitLine` with the `POINT_RADIUS` tolerance) and
+  stays single-series. Other types never take the crosshair path.
 - **The hover guide line is a timestamp, not a pixel.** `hoverLineTm` stores the hovered
-  section's time (bin centre for binned plots, point time for point plots) and
-  `drawHoverLine()` maps it through `X()` every frame; a zoom or resize therefore moves the
-  line with the section it names. Spans have a duration, not a section, so they draw none.
-  It is a `hoverLine` setting (default on), `setHoverLine()`/`toggleHoverLine()` flip it at
-  runtime, and its dash pattern is applied inside `save()`/`restore()` so it cannot leak
-  into another renderer.
-- **The multiline tooltip lists every visible series at the slot** (`otherSeries()` in
-  `src/tooltip.js`), leaving the hit series as the title row so existing formatter hooks
-  that decorate `nodes[0]` keep working. The extra rows are built from `plot.data[n]` and
-  filtered through `ts.getSeries()`'s hidden flags.
+  value's x as a time — slot start for a plain `multiline` or binned `multipoint`, bin
+  centre for a staircase and the bar-like families, the point's own time for point plots —
+  and `drawHoverLine()` maps it through `X()` every frame; a zoom or resize therefore moves
+  the line with the section it names. Spans have a duration, not a section, so they draw
+  none. It is a `hoverLine` setting (default on), `setHoverLine()`/`toggleHoverLine()` flip
+  it at runtime, and its dash pattern is applied inside `save()`/`restore()` so it cannot
+  leak into another renderer.
+- **The multiline crosshair tooltip lists every visible series at the slot**
+  (`otherSeries()` in `src/tooltip.js`) only while `ts.getHoverLine()` is on. The hit series
+  stays the title row so existing formatter hooks that decorate `nodes[0]` keep working;
+  every row prints just the value and the interval appears once in the time row. With the
+  guide off the tooltip falls back to the single-series body with `(value · interval)`. The
+  extra rows are built from `plot.data[n]` and filtered through `ts.getSeries()`'s hidden
+  flags.
 
 `ts.zoom()`'s third argument overrides the animation duration for that one transition;
 `0` jumps without animating. Omit it for the configured `zoomDuration`.

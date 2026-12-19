@@ -31,10 +31,13 @@ Numeric ladder entries print as `p95`, `p50`; string ones (`'avg'`, `'min'`) ver
 `percentileLabel(entry, i, plot)` retargets just those labels; `valueFormat` still formats
 each number.
 
-On a `multiline` block the tooltip lists every **other visible series** at the same slot
-under the hit series' title row — a swatch, label and value each, so one hover reads the
-whole time section. Hidden and non-numeric series are left out. `ctx.otherSeries` carries
-that list for custom formatters.
+With the [hover guide](configuration.md#every-option) on, a `multiline` block is a
+crosshair and the tooltip lists every **visible series** at the hovered slot: the hit series
+stays the title row, the other series follow as swatch, label and value rows. Every row
+shows only its value; the interval appears once, in the time row. Hidden and non-numeric
+series are left out. `ctx.otherSeries` carries the extra rows for custom formatters, and
+`ctx.multiSeries` tells whether this crosshair body is active. With `hoverLine: false` the
+tooltip stays single-series and keeps the `(value · interval)` title as before.
 
 With [outlier clamping](configuration.md#outlier-clamping) on, the value shown stays the
 **real** one; when the hit's ink was truncated by the clamp, a muted hint row —
@@ -60,7 +63,7 @@ TimeSeries.attachTooltip(ts, {
 ### Full control: `formatter`
 
 `formatter(ctx)` replaces the body. `ctx` carries
-`{ plot, n, key, value, label, color, time, interval, colors, clamped, otherSeries, defaultContent() }`.
+`{ plot, n, key, value, label, color, time, interval, colors, clamped, multiSeries, otherSeries, defaultContent() }`.
 
 Call `ctx.defaultContent()` to get the standard nodes and build on them, rather than
 starting over:

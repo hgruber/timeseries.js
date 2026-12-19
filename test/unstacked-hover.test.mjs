@@ -62,7 +62,7 @@ function hit(ts) {
 }
 
 test('multiline hit-tests each series at its own line, not as a stack', async () => {
-  const ts = await build([source('multiline')]);
+  const ts = await build([source('multiline')], { hoverLine: false });
   const p = probe(ts), h = hit(ts);
   // Hover in the middle of slot 2 at the height of each line.
   const ms = (START + 2 * INTERVAL + INTERVAL / 2) * 1000;
@@ -87,7 +87,8 @@ test('multiline hit-tests each series at its own line, not as a stack', async ()
 test('multiline hit-tests the interpolated segment between two slots', async () => {
   const data = {};
   for (let i = 0; i < COUNT; i++) data[i] = { a: 20 + i * 10 };
-  const ts = await build([source('multiline', { data, min: 20, max: 70 })]);
+  const ts = await build([source('multiline', { data, min: 20, max: 70 })],
+    { hoverLine: false });
   const p = probe(ts), h = hit(ts);
   // Midpoint of slot 2: the line runs from a=40 at x2 to a=50 at x3 → 45.
   const x = p.xMs((START + 2 * INTERVAL + INTERVAL / 2) * 1000);
@@ -106,7 +107,7 @@ test("multistep's step: 'after' holds the slot value across the whole bin", asyn
   for (let i = 0; i < COUNT; i++) data[i] = { a: 20 + i * 10 };
   const ts = await build([source('multiline', {
     data, min: 20, max: 70, step: 'after',
-  })]);
+  })], { hoverLine: false });
   const p = probe(ts), h = hit(ts);
   // Near the right edge of slot 2 the staircase is still at 40, not 49.
   const x = p.xMs((START + 2 * INTERVAL + INTERVAL * 0.9) * 1000);
@@ -118,7 +119,7 @@ test("multistep's step: 'after' holds the slot value across the whole bin", asyn
 });
 
 test('multiline honours hidden series in the hit test', async () => {
-  const ts = await build([source('multiline')]);
+  const ts = await build([source('multiline')], { hoverLine: false });
   const p = probe(ts), h = hit(ts);
   ts.setSeriesHidden('b', true);
   ts.redraw();
@@ -134,7 +135,7 @@ test('multiline hit test follows the rate-axis _vscale', async () => {
   for (let i = 0; i < COUNT; i++) data[i] = { a: 60, b: 30 };
   const ts = await build([source('multiline', {
     data, min: 0, max: 60, extensive: true,
-  })]);
+  })], { hoverLine: false });
   ts.setRateUnit(60);
   await sleep(50);
   const p = probe(ts), h = hit(ts);
@@ -197,6 +198,14 @@ test('the tooltip lists every visible multiline series at the hovered slot', asy
   const extra = tip.el.children.filter(c => c.className === 'ts-tooltip-series');
   assert.equal(extra.length, 2, 'two non-hovered series rows');
 
+  // Every series row carries only the value; the interval appears once, in
+  // the time row, not in parentheses on the title row.
+  const title = tip.el.children[0];
+  assert.equal(title.children[title.children.length - 1].textContent, '40');
+  assert.equal((text.match(/1h/g) || []).length, 1, 'interval printed once');
+  const timeRow = tip.el.children[tip.el.children.length - 1];
+  assert.match(timeRow.textContent, /1h/);
+
   // A hidden series is neither drawn nor listed.
   ts.setSeriesHidden('b', true);
   ts.getCanvas().onmousemove({ clientX: x, clientY: p.y(40) });
@@ -204,5 +213,53 @@ test('the tooltip lists every visible multiline series at the hovered slot', asy
   assert.equal(extra2.length, 1);
   assert.match(tip.el.textContent, /c/);
   assert.doesNotMatch(tip.el.textContent, /\bb\b/);
+  tip.destroy();
+});
+
+test('with the hover guide on, multiline hits the x-section anywhere in the plot', async () => {
+  const ts = await build([source('multiline')]);
+  const p = probe(ts), h = hit(ts);
+  const x = p.xMs((START + 2 * INTERVAL + INTERVAL / 2) * 1000);
+
+  // Far from every line: value 45 sits between a=40 and c=60, closer to a.
+  // The nearer line still anchors the hit, at the slot under the pointer.
+  let got = h.probe(x, p.y(45));
+  assert.ok(got && got.plot, 'crosshair must hit anywhere in the plot');
+  assert.equal(got.n, 2, 'the x-section under the pointer decides the slot');
+  assert.equal(got.key, 'a');
+  assert.equal(got.value, 40);
+
+  // Below both lower lines too — the pointer y only picks the title series.
+  got = h.probe(x, p.y(5));
+  assert.ok(got && got.plot);
+  assert.equal(got.key, 'b');
+  assert.equal(got.value, 20);
+
+  // Near the top edge, above the lines.
+  got = h.probe(x, p.y(55));
+  assert.ok(got && got.plot);
+  assert.equal(got.key, 'c');
+  assert.equal(got.value, 60);
+});
+
+test('with the hover guide off, multiline stays proximity-only and single-series', async () => {
+  const ts = await build([source('multiline')], { hoverLine: false });
+  const p = probe(ts), h = hit(ts);
+  const tip = TimeSeries.attachTooltip(ts);
+  const x = p.xMs((START + 2 * INTERVAL + INTERVAL / 2) * 1000);
+
+  assert.equal(h.probe(x, p.y(30)), null, 'no crosshair hit between lines');
+  const got = h.probe(x, p.y(40));
+  assert.ok(got && got.plot, 'near the line still hits');
+  assert.equal(got.key, 'a');
+
+  const extra = tip.el.children.filter(c => c.className === 'ts-tooltip-series');
+  assert.equal(extra.length, 0, 'single-series tooltip when the guide is off');
+  assert.match(tip.el.textContent, /\(40 · 1h\)/,
+    'the single-series title keeps its (value · interval) meta');
+
+  // Flipping the guide on at runtime turns the crosshair on without a reload.
+  ts.setHoverLine(true);
+  assert.ok(h.probe(x, p.y(30)) && h.probe(x, p.y(30)).plot);
   tip.destroy();
 });

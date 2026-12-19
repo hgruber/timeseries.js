@@ -2414,6 +2414,43 @@ export default function TimeSeries(options) {
     // a pointer near one line could report another series whose stacked band
     // happened to cover that height. Hit-test the drawn geometry in pixel space
     // via the renderers' own line/marker helpers instead.
+    //
+    // With the dashed hover guide on, a multiline block is a crosshair: the
+    // pointer anywhere in the plot selects the x-section under it, not only the
+    // ink within grabbing distance. The returned series is the drawn line
+    // nearest the pointer (for the tooltip's title row); the tooltip lists the
+    // rest of the section from plot.data[n]. With the guide off, the original
+    // proximity-only hit below applies and the tooltip stays single-series.
+    if (settings.hoverLine) {
+      for (const i of activePlot) {
+        var cp = data[i];
+        if (!cp || cp.type !== 'multiline'
+            || cp.category === 'point' || cp.category === 'span') continue;
+        if (cp._fade != null && cp._fade < 0.5) continue;
+        if (!(cp.interval_start * 1000 <= t && t <= cp.interval_end * 1000)) continue;
+        var cn = Math.floor((+t / 1000 - cp.interval_start) / cp.interval);
+        var cslot = cp.data && cp.data[cn];
+        if (!cslot) continue;
+        var chctx = plotHitCtx(cp);
+        var near = hitLine(cp, x, y, chctx, true);
+        var ckey = null;
+        if (near && !hiddenSeries.has(near.key)
+            && Object.prototype.hasOwnProperty.call(cslot, near.key)
+            && typeof cslot[near.key] === 'number'
+            && isFinite(cslot[near.key])) {
+          ckey = near.key;
+        } else {
+          for (const ck in cslot) {
+            if (hiddenSeries.has(ck)) continue;
+            if (typeof cslot[ck] !== 'number' || !isFinite(cslot[ck])) continue;
+            ckey = ck;
+            break;
+          }
+        }
+        if (ckey == null) continue;
+        return { plot: i, n: cn, key: ckey, value: cslot[ckey] };
+      }
+    }
     var scalarHit = null;
     for (const i of activePlot) {
       var up = data[i];
@@ -2421,6 +2458,9 @@ export default function TimeSeries(options) {
       if (isStackedType(up.type) || isBandedType(up.type)
           || isCumulativeType(up.type) || isLanedType(up.type)) continue;
       if (up.type !== 'multiline' && up.type !== 'multipoint') continue;
+      // The crosshair branch above owns multiline while the guide is on; a
+      // missing slot there must not fall back to a proximity hit in the gap.
+      if (up.type === 'multiline' && settings.hoverLine) continue;
       if (up._fade != null && up._fade < 0.5) continue;
       var hctx = plotHitCtx(up);
       var uh = up.type === 'multiline'
@@ -3418,6 +3458,12 @@ export default function TimeSeries(options) {
     }
     if (typeof p.interval_start !== 'number' || typeof p.interval !== 'number')
       return null;
+    var stepped = p.step === 'after' || p.step === 'before';
+    // A plain multiline's measured values are its vertices at the slot's left
+    // edge; a staircase's value spans the bin, so the guide marks its middle.
+    // Multipoint's binned markers likewise sit at the slot's left edge.
+    if ((p.type === 'multiline' && !stepped) || p.type === 'multipoint')
+      return (p.interval_start + item.n * p.interval) * 1000;
     return (p.interval_start + (item.n + 0.5) * p.interval) * 1000;
   }
 

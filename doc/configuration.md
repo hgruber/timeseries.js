@@ -19,7 +19,7 @@ const ts = new TimeSeries({
   fadeHi:         2,             // resolution-tier switch point, px of bar width
   fadeLo:         1,             // dissolve band lower edge, px of bar width
   partialBins:    'full',        // 'full' | 'clip' | 'scale' — how an incomplete bin is drawn
-  hoverLine:      true,          // dashed vertical guide at the hovered x-axis section
+  hoverLine:      true,          // dashed hover guide + multiline crosshair (off = single-series proximity tooltip)
   yAxisFormat:    null,          // (value) => string; defaults to SI prefixes
   yAxisLabel:     '',            // unit text above the y-axis, e.g. 'txn/s'
   clampOutliers:  false,         // clamp a few extreme values so the bulk stays legible
@@ -52,7 +52,7 @@ const ts = new TimeSeries({
 | `historyDepth` | number | `50` | How many visited windows the history keeps, and therefore how far `b` / `ts.back()` reach. `0` switches the history off; `back()` and `forward()` then always report `false` — see [below](#keyboard). |
 | `fadeHi` / `fadeLo` | number (px) | `2` / `1` | Resolution-tier switch point and dissolve band — see [Resolution tiers](tiers.md). |
 | `partialBins` | string | `'full'` | How the bin holding a block's `data_until` is drawn — see [Partial bins](api.md#partial-bins). |
-| `hoverLine` | boolean | `true` | Draw a subtle dashed vertical guide at the x-axis section under the pointer — bin centre for binned plots, the point's x for point plots. Set `false` to switch it off. See [Appearance](api.md#appearance). |
+| `hoverLine` | boolean | `true` | Draw a subtle dashed vertical guide where the hovered value sits (vertex for plain `multiline`/`multipoint`, bin centre for stepped/bar plots, point x for point plots). With it on, `multiline`/`multistep` is a crosshair over the whole plot and the tooltip lists every visible series at the slot; with it off, each plot gets a single-series proximity tooltip only. See [Appearance](api.md#appearance). |
 | `yAxisFormat` | function | SI format | `(value) => string` for y-axis tick labels. |
 | `yAxisLabel` | string | `''` | Unit caption above the axis. |
 | `clampOutliers` | boolean | `false` | Clamp a few extreme values so the bulk stays legible — see [below](#outlier-clamping). Off by default: with it off nothing about the chart changes at all. |
