@@ -245,6 +245,9 @@ ts.setWatermark(urlOrImage);            // string URL or HTMLImageElement; null 
 ts.setClampOutliers(on);                // outlier clamping on the y-axis; redraws (key: c)
 ts.getClampOutliers();
 ts.toggleClampOutliers();               // flip it; returns the state now in force
+ts.setHoverLine(on);                    // dashed vertical guide at the hovered x-section; redraws
+ts.getHoverLine();
+ts.toggleHoverLine();                   // flip it; returns the state now in force
 ```
 
 `setColors` merges, so a partial object overrides only the keys it names. It also fires
@@ -254,6 +257,12 @@ The clamp trio moves the **global** setting only — a block carrying its own `c
 keeps deciding for itself, in both directions. `toggleClampOutliers()` returns the state now
 in force so a host's button can relabel itself without reading the setting back; the `c` key
 calls the same method. See [Configuration → Outlier clamping](configuration.md#outlier-clamping).
+
+The hover guide (`hoverLine`, on by default) marks the x-axis section the pointer is over:
+the centre of the hovered bin for binned plots, or the point's x for point plots. It is
+stored as a timestamp rather than a pixel, so zooming or resizing moves the line with the
+section it names. It is hidden over spans, cleared on a miss or when leaving the canvas,
+and drawn in `colors.hoverLine`. See [Configuration](configuration.md) for the option.
 
 See [Configuration → Colours and themes](configuration.md#colours-and-themes) for the palette keys.
 

@@ -979,15 +979,16 @@ function lineRuns(plot, sid, rctx) {
   var X = rctx.X;
   var runs = [];
   var run = null;
-  var push = function (x, v) {
+  var push = function (x, v, n) {
     if (!run) { run = []; runs.push(run); }
-    run.push({ x: x, v: v });
+    run.push({ x: x, v: v, n: n });
   };
   if (plot.category === 'point') {
-    for (const pt of plot.data) {
+    for (var pi = 0; pi < plot.data.length; pi++) {
+      var pt = plot.data[pi];
       var pv = pt.values[sid];
       if (pv == null) { run = null; continue; }
-      push(X(pt.t), pv);
+      push(X(pt.t), pv, pi);
     }
     return { runs: runs, binW: 0 };
   }
@@ -998,9 +999,131 @@ function lineRuns(plot, sid, rctx) {
   for (const s of sortedSlots(plot)) {
     var v = plot.data[s][sid];
     if (v == null) { run = null; continue; }
-    push(X(start + s * step), v);
+    push(X(start + s * step), v, s);
   }
   return { runs: runs, binW: rctx.ppms * step };
+}
+
+/**
+ * Squared pixel distance from (px, py) to the segment (ax, ay) → (bx, by).
+ */
+function segmentDist2(px, py, ax, ay, bx, by) {
+  var dx = bx - ax, dy = by - ay;
+  var len2 = dx * dx + dy * dy;
+  var u = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  if (u < 0) u = 0;
+  else if (u > 1) u = 1;
+  var ex = ax + u * dx - px, ey = ay + u * dy - py;
+  return ex * ex + ey * ey;
+}
+
+/**
+ * Hit-test a binned, un-stacked scalar line block (`multiline`, and
+ * `multistep` which is `multiline` with `step: 'after'`).
+ *
+ * `lineRuns` is the one reading of the drawn path, so this walks exactly the
+ * segments `traceRun` paints: interpolating straight lines, or the horizontal
+ * and vertical pieces of a staircase, plus the trailing bin an `'after'`
+ * staircase extends past its last vertex. Distance is measured in pixel space
+ * against the renderer's own scaled Y, and the nearest visible series within
+ * `POINT_RADIUS[type] + 2` wins.
+ *
+ * Returns `{ n, key, value, d2 }` or null. `value` is the raw value of the
+ * slot named by `n` — the same contract the other hit branches deliver.
+ */
+export function hitLine(plot, x, y, rctx) {
+  var step = (plot.step === 'after' || plot.step === 'before') ? plot.step : null;
+  var grab = (POINT_RADIUS[plot.type] || POINT_RADIUS.default) + 2;
+  var grab2 = grab * grab;
+  var hidden = rctx.hidden;
+  var best = null;
+  function consider(d2, n, key, value) {
+    if (d2 > grab2) return;
+    if (best && (d2 > best.d2 || (d2 === best.d2 && n <= best.n))) return;
+    best = { n: n, key: key, value: value, d2: d2 };
+  }
+  for (const sid of plotSeriesIds(plot)) {
+    if (hidden && hidden.has(sid)) continue;
+    var lr = lineRuns(plot, sid, rctx);
+    for (const run of lr.runs) {
+      for (var i = 0; i < run.length; i++) {
+        var p = run[i];
+        var py = rctx.Y(p.v);
+        consider((p.x - x) * (p.x - x) + (py - y) * (py - y), p.n, sid, p.v);
+        if (i === 0) continue;
+        var a = run[i - 1], b = p;
+        var ay = rctx.Y(a.v), by = py;
+        if (step === 'after') {
+          // Horizontal at a.v across [a.x, b.x], then a vertical riser at b.x.
+          consider(segmentDist2(x, y, a.x, ay, b.x, ay), a.n, sid, a.v);
+          var nearA = Math.abs(y - by) < Math.abs(y - ay) ? b : a;
+          consider(segmentDist2(x, y, b.x, ay, b.x, by), nearA.n, sid, nearA.v);
+        } else if (step === 'before') {
+          // Vertical riser at a.x, then horizontal at b.v across [a.x, b.x].
+          var nearB = Math.abs(y - by) < Math.abs(y - ay) ? b : a;
+          consider(segmentDist2(x, y, a.x, ay, a.x, by), nearB.n, sid, nearB.v);
+          consider(segmentDist2(x, y, a.x, by, b.x, by), b.n, sid, b.v);
+        } else {
+          consider(segmentDist2(x, y, a.x, ay, b.x, by), a.n, sid, a.v);
+        }
+      }
+      // An 'after' staircase carries the last value across its own bin.
+      if (step === 'after' && lr.binW && run.length) {
+        var last = run[run.length - 1];
+        var ly = rctx.Y(last.v);
+        consider(segmentDist2(x, y, last.x, ly, last.x + lr.binW, ly),
+                 last.n, sid, last.v);
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Hit-test a binned `multipoint` block: its markers sit at each slot's left
+ * edge, unlike the sparse PointSeries (`category: 'point'`) that the point
+ * branch in `get_element` handles. Nearest visible marker within
+ * `POINT_RADIUS.multipoint + 2` pixels wins; a clamped marker sits at the
+ * shaft position the renderer draws, like the point branch.
+ *
+ * Returns `{ n, key, value, d2, clamped }` or null.
+ */
+export function hitMultipointBinned(plot, x, y, rctx) {
+  var r = POINT_RADIUS.multipoint;
+  var grab = r + 2;
+  var grab2 = grab * grab;
+  var hidden = rctx.hidden;
+  var cl = clampOf(plot);
+  var start = plot.interval_start * 1000;
+  var step = plot.interval * 1000;
+  var best = null;
+  for (const key of Object.keys(plot.data)) {
+    var n = +key;
+    var dx = rctx.X(start + n * step) - x;
+    if (dx * dx > grab2) continue;
+    var slot = plot.data[key];
+    if (!slot) continue;
+    for (const sid of Object.keys(slot)) {
+      if (hidden && hidden.has(sid)) continue;
+      var v = slot[sid];
+      if (v == null) continue;
+      var cv = clampValue(cl, v);
+      var py;
+      if (cv !== v) {
+        py = v > 0
+          ? rctx.margin.top + CLAMP_HEAD + r
+          : rctx.margin.top + rctx.plotHeight - CLAMP_HEAD - r;
+      } else {
+        py = rctx.Y(cv);
+      }
+      var dy = py - y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 > grab2) continue;
+      if (best && (d2 > best.d2 || (d2 === best.d2 && n <= best.n))) continue;
+      best = { n: n, key: sid, value: v, d2: d2, clamped: cv !== v };
+    }
+  }
+  return best;
 }
 
 /**

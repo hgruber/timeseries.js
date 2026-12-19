@@ -19,6 +19,7 @@ const ts = new TimeSeries({
   fadeHi:         2,             // resolution-tier switch point, px of bar width
   fadeLo:         1,             // dissolve band lower edge, px of bar width
   partialBins:    'full',        // 'full' | 'clip' | 'scale' — how an incomplete bin is drawn
+  hoverLine:      true,          // dashed vertical guide at the hovered x-axis section
   yAxisFormat:    null,          // (value) => string; defaults to SI prefixes
   yAxisLabel:     '',            // unit text above the y-axis, e.g. 'txn/s'
   clampOutliers:  false,         // clamp a few extreme values so the bulk stays legible
@@ -51,6 +52,7 @@ const ts = new TimeSeries({
 | `historyDepth` | number | `50` | How many visited windows the history keeps, and therefore how far `b` / `ts.back()` reach. `0` switches the history off; `back()` and `forward()` then always report `false` — see [below](#keyboard). |
 | `fadeHi` / `fadeLo` | number (px) | `2` / `1` | Resolution-tier switch point and dissolve band — see [Resolution tiers](tiers.md). |
 | `partialBins` | string | `'full'` | How the bin holding a block's `data_until` is drawn — see [Partial bins](api.md#partial-bins). |
+| `hoverLine` | boolean | `true` | Draw a subtle dashed vertical guide at the x-axis section under the pointer — bin centre for binned plots, the point's x for point plots. Set `false` to switch it off. See [Appearance](api.md#appearance). |
 | `yAxisFormat` | function | SI format | `(value) => string` for y-axis tick labels. |
 | `yAxisLabel` | string | `''` | Unit caption above the axis. |
 | `clampOutliers` | boolean | `false` | Clamp a few extreme values so the bulk stays legible — see [below](#outlier-clamping). Off by default: with it off nothing about the chart changes at all. |
@@ -181,6 +183,7 @@ ts.setColors({ nowLine: 'red' });
 | `nowLine` | The "now" indicator |
 | `future` | Fog-of-future overlay |
 | `selection` | The persistent [selection](api.md#selection) outline |
+| `hoverLine` | The dashed vertical guide at the hovered x-axis section |
 | `stripMs` / `stripSecond` / `stripMinute` / `stripHour` | `[odd, even]` alternating stripes per time unit |
 | `dayDefault` / `dayWeekend` / `dayOdd` | Weekday / weekend + holiday / alternate-day stripes |
 | `monthOdd` / `monthEven` | Alternating month stripes |

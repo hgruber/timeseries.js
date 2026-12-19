@@ -411,6 +411,32 @@ instead of inferring the bar from its slot index alone. That is the whole reason
 feature needed a hit-test change, and why a third consumer of the bar geometry had to be
 kept in step with the other two.
 
+## Un-stacked scalar hit testing and the hover guide
+
+The stacked-bar branch in `get_element` assumes every binned scalar type draws series from
+zero. `multiline` and binned `multipoint` do not, so they have their own branch above it,
+and the stacked branch is gated on `isStackedType()`:
+
+- **`hitLine` / `hitMultipointBinned` live in `src/renderers.js` beside the renderers**, so
+  the hit geometry and the ink share one reading. `lineRuns()` now carries the slot index
+  (or point index) on each point; `hitLine` walks the same segments `traceRun` paints —
+  interpolated lines, a staircase's horizontal and vertical pieces, and the trailing bin an
+  `'after'` staircase extends past its last vertex. `hitMultipointBinned` measures pixel
+  distance to markers at each slot's left edge, clamped markers at the shaft position, with
+  `POINT_RADIUS[type] + 2` as tolerance. Both honour `hiddenSeries`, and `plotHitCtx()` in
+  `timeseries.js` applies the block's `_vscale` to Y exactly as `scaledCtx` does.
+- **The hover guide line is a timestamp, not a pixel.** `hoverLineTm` stores the hovered
+  section's time (bin centre for binned plots, point time for point plots) and
+  `drawHoverLine()` maps it through `X()` every frame; a zoom or resize therefore moves the
+  line with the section it names. Spans have a duration, not a section, so they draw none.
+  It is a `hoverLine` setting (default on), `setHoverLine()`/`toggleHoverLine()` flip it at
+  runtime, and its dash pattern is applied inside `save()`/`restore()` so it cannot leak
+  into another renderer.
+- **The multiline tooltip lists every visible series at the slot** (`otherSeries()` in
+  `src/tooltip.js`), leaving the hit series as the title row so existing formatter hooks
+  that decorate `nodes[0]` keep working. The extra rows are built from `plot.data[n]` and
+  filtered through `ts.getSeries()`'s hidden flags.
+
 `ts.zoom()`'s third argument overrides the animation duration for that one transition;
 `0` jumps without animating. Omit it for the configured `zoomDuration`.
 

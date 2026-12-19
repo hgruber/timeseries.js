@@ -12,6 +12,32 @@ Each release section is used verbatim as the body of the matching
 [GitHub release](https://github.com/hgruber/timeseries.js/releases), so write it
 for a reader who has not seen the commits.
 
+## [Unreleased]
+
+### Added
+
+- **Hover guide line and all-series tooltip for `multiline`.** The new `hoverLine`
+  option (default `true`) draws a subtle dashed vertical guide at the x-axis section
+  under the pointer — the hovered bin's centre for binned plots, the point's x for point
+  plots — stored by timestamp so it follows the section through zoom and resize.
+  `ts.setHoverLine(on)` / `ts.getHoverLine()` / `ts.toggleHoverLine()` switch it at
+  runtime, and `colors.hoverLine` themes it. For a `multiline` block the shipped tooltip
+  now lists every other visible series' value at the hovered slot as muted rows beneath
+  the hit series' title row; hidden and non-numeric series are left out.
+
+### Fixed
+
+- **Un-stacked scalar plots are hit-tested against their drawn geometry, not as stacked
+  bars.** `multiline` (including `multistep`, which is `multiline` with `step: 'after'`)
+  and binned `multipoint` fell through to the stacked-bar arithmetic, which stacked later
+  series' values on top of earlier ones: hovering near a line or marker could report a
+  different series, and empty space under the top line could report the top series. They
+  now share pixel-space hit helpers with their renderers (`hitLine` /
+  `hitMultipointBinned`): interpolated line segments, both step shapes and the trailing
+  `'after'` bin, nearest marker within `POINT_RADIUS`, hidden series excluded, and the
+  rate-axis `_vscale` and clamped markers honoured. Only types declaring `stacked: true`
+  enter the stacked branch.
+
 ## [0.10.10] - 2026-12-18
 
 ### Fixed

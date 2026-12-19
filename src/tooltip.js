@@ -223,6 +223,25 @@ export function attachTooltip(ts, options) {
     }
     nodes.push(title);
 
+    if (Array.isArray(ctx.otherSeries)) {
+      for (const s of ctx.otherSeries) {
+        var srow = div('ts-tooltip-series');
+        Object.assign(srow.style, {
+          display: 'flex', alignItems: 'center', gap: '5px',
+        });
+        srow.appendChild(swatch(s.color));
+        var name = span(s.label);
+        name.style.color = theme.tooltipMuted;
+        srow.appendChild(name);
+        var val = span(valueFormat(s.value));
+        val.style.marginLeft = 'auto';
+        val.style.paddingLeft = '10px';
+        val.style.color = theme.tooltipText;
+        srow.appendChild(val);
+        nodes.push(srow);
+      }
+    }
+
     if (Array.isArray(ctx.value)) for (const row of ladderRows(ctx)) nodes.push(row);
 
     var when = timeText(ctx);
@@ -245,6 +264,38 @@ export function attachTooltip(ts, options) {
     return nodes;
   }
 
+  // For a multiline block the tooltip names every visible series at the
+  // hovered slot, not just the line nearest the pointer — the vertical guide
+  // line and the shared slot make "all values at this time" the useful read.
+  function otherSeries(plot, n, key) {
+    if (!plot || plot.type !== 'multiline') return [];
+    var vals;
+    if (plot.category === 'point')
+      vals = plot.data && plot.data[n] && plot.data[n].values;
+    else if (plot.category !== 'span')
+      vals = plot.data && plot.data[n];
+    if (!vals || typeof vals !== 'object') return [];
+    var hidden = new Set();
+    if (ts && typeof ts.getSeries === 'function') {
+      for (const s of ts.getSeries())
+        if (s.hidden) hidden.add(String(s.id));
+    }
+    var out = [];
+    for (const k of Object.keys(vals)) {
+      if (String(k) === String(key) || hidden.has(String(k))) continue;
+      var v = vals[k];
+      if (typeof v !== 'number' || !isFinite(v)) continue;
+      var sid = String(k);
+      out.push({
+        key: sid,
+        label: opts.labelFor ? opts.labelFor(sid, plot, v) : seriesLabel(plot, sid),
+        color: opts.colorFor ? opts.colorFor(sid, plot, v) : resolveColor(plot, sid, 0.9),
+        value: v,
+      });
+    }
+    return out;
+  }
+
   function buildCtx(plot, n, key, value, clamped) {
     var rawKey = String(key);
     var label = opts.labelFor
@@ -264,6 +315,7 @@ export function attachTooltip(ts, options) {
       label: label, color: color, time: hitTime(plot, n, value),
       interval: interval, colors: theme,
       clamped: clamped === true,
+      otherSeries: otherSeries(plot, n, rawKey),
     };
     ctx.defaultContent = function () { return defaultContent(ctx); };
     return ctx;

@@ -31,6 +31,11 @@ Numeric ladder entries print as `p95`, `p50`; string ones (`'avg'`, `'min'`) ver
 `percentileLabel(entry, i, plot)` retargets just those labels; `valueFormat` still formats
 each number.
 
+On a `multiline` block the tooltip lists every **other visible series** at the same slot
+under the hit series' title row — a swatch, label and value each, so one hover reads the
+whole time section. Hidden and non-numeric series are left out. `ctx.otherSeries` carries
+that list for custom formatters.
+
 With [outlier clamping](configuration.md#outlier-clamping) on, the value shown stays the
 **real** one; when the hit's ink was truncated by the clamp, a muted hint row —
 `▲ clamped to axis` — is appended underneath. The flag reaches the overlay as the fifth,
@@ -55,7 +60,7 @@ TimeSeries.attachTooltip(ts, {
 ### Full control: `formatter`
 
 `formatter(ctx)` replaces the body. `ctx` carries
-`{ plot, n, key, value, label, color, time, interval, colors, clamped, defaultContent() }`.
+`{ plot, n, key, value, label, color, time, interval, colors, clamped, otherSeries, defaultContent() }`.
 
 Call `ctx.defaultContent()` to get the standard nodes and build on them, rather than
 starting over:

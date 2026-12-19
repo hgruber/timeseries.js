@@ -12,6 +12,7 @@ import { plotData as _plotData, highlight as _highlight, registerRenderer, serie
          plotSeriesIds, resolveColor, POINT_RADIUS, isBandedType, isStackedType,
          isCumulativeType, waterfallLevels, isLanedType, layoutPlot,
          collectClampSamples, deriveClamp, clampOf, clampValue, CLAMP_HEAD_PX,
+         hitLine, hitMultipointBinned,
          ladderPairs, drawSelection as _drawSelection, resolveSelection } from './renderers.js';
 import { initSources, registerSource } from './sources.js';
 // Loading the module also registers the `gantt` renderer, which is why this
@@ -115,6 +116,7 @@ var DEFAULT_COLORS = {
   nowLine:     'rgba(210,0,0,0.65)',          // the now indicator line
   future:      'rgba(150,150,150,0.28)',      // fog-of-future overlay
   selection:   '#2f6fd0',                     // persistent selection outline (drawSelection)
+  hoverLine:   'rgba(70,90,120,0.45)',       // dashed vertical guide at the hovered x-section
   stripMs:     ['rgba(235,235,235,0.55)', 'rgba(190,190,190,0.55)'],
   stripSecond: ['rgba(255,255,215,0.55)', 'rgba(255,255,165,0.55)'],
   stripMinute: ['rgba(215,255,215,0.55)', 'rgba(165,240,165,0.55)'],
@@ -309,6 +311,10 @@ export default function TimeSeries(options) {
     //             an average or a percentile clips but never scales.
     // See partialOf() and doc/data-formats.md.
     partialBins: 'full',
+    // Subtle dashed vertical line at the x-axis section the hovered hit belongs
+    // to (bin centre for binned plots, the point's x for point plots). On by
+    // default; set false to switch it off for this instance.
+    hoverLine: true,
     yAxisFormat: null,     // (value) → string; defaults to SI-prefixed (k/M/G/T)
     yAxisLabel: '',        // unit text shown above y-axis, e.g. "txn/s"
     // Outlier clamping ("Kappung"): when on, the per-window detection
@@ -533,6 +539,10 @@ export default function TimeSeries(options) {
   // and is visible, so a selection whose data scrolled out simply paints
   // nothing and comes back when the data does.
   var _selection = null;
+  // Time (ms) of the x-axis section under the pointer while a hover hit is
+  // active; null hides the vertical guide. Stored as a timestamp rather than
+  // in pixels so a zoom or resize moves the line with the section it names.
+  var hoverLineTm = null;
   var seriesChangeHandlers = [];
   function notifySeriesChange() {
     for (const f of seriesChangeHandlers) f();
@@ -1822,6 +1832,7 @@ export default function TimeSeries(options) {
     yAxis();
     _plotData(activePlot, data, rctx);
     if (_selection) _drawSelection(activePlot, data, rctx, _selection);
+    drawHoverLine();
     versionMark();
     weekNumbers();
     frame();
@@ -1890,6 +1901,7 @@ export default function TimeSeries(options) {
       var move = ((startDragX - e.clientX) / plotWidth) * (tmax - tmin);
       tmin = startTmin + move;
       tmax = startTmax + move;
+      hoverLineTm = null;   // plotAll below repaints without a stale guide
       plotAll();
       scheduleViewportChange();
       return;
@@ -1899,14 +1911,18 @@ export default function TimeSeries(options) {
       item && item !== 'frame' && (item.level || item.key) ? 'pointer' :
       item && item !== 'frame' ? 'grab' :
       'default';
-    if (item && item !== 'frame' && item.key != null)
+    if (item && item !== 'frame' && item.key != null) {
       notifyHoverData(data[item.plot], item.n, item.key, item.value, item.clamped === true);
-    else
+      updateHoverLine(item);
+    } else {
       notifyHoverData(null, null, null, null, false);
+      updateHoverLine(null);
+    }
   };
 
   canvas.onmouseleave = function () {
     notifyHoverData(null, null, null, null, false);
+    updateHoverLine(null);
   };
 
   canvas.onmouseup = function (e) {
@@ -1925,6 +1941,7 @@ export default function TimeSeries(options) {
     startDragX = 0;
     gestureEntry = null;
     canvas.style.cursor = 'default';
+    updateHoverLine(null);
   };
 
   var touchState = null;
@@ -2391,7 +2408,36 @@ export default function TimeSeries(options) {
         return { plot: i, n: wn, key: wkey, value: wp.data[wn][wkey] };
       }
     }
-    // multibar identification
+    // un-stacked scalar identification — multiline (including multistep) and
+    // multipoint. Each series is drawn at its own value rather than stacked
+    // from zero, so the stacked-bar arithmetic below would invent hit regions:
+    // a pointer near one line could report another series whose stacked band
+    // happened to cover that height. Hit-test the drawn geometry in pixel space
+    // via the renderers' own line/marker helpers instead.
+    var scalarHit = null;
+    for (const i of activePlot) {
+      var up = data[i];
+      if (!up || up.category === 'point' || up.category === 'span') continue;
+      if (isStackedType(up.type) || isBandedType(up.type)
+          || isCumulativeType(up.type) || isLanedType(up.type)) continue;
+      if (up.type !== 'multiline' && up.type !== 'multipoint') continue;
+      if (up._fade != null && up._fade < 0.5) continue;
+      var hctx = plotHitCtx(up);
+      var uh = up.type === 'multiline'
+        ? hitLine(up, x, y, hctx)
+        : hitMultipointBinned(up, x, y, hctx);
+      if (!uh) continue;
+      if (scalarHit && uh.d2 >= scalarHit.d2) continue;
+      uh.plot = i;
+      scalarHit = uh;
+    }
+    if (scalarHit) {
+      var sh = { plot: scalarHit.plot, n: scalarHit.n,
+                 key: scalarHit.key, value: scalarHit.value };
+      if (scalarHit.clamped) sh.clamped = true;
+      return sh;
+    }
+    // stacked bar identification (multibar, stackarea)
     for (const i of activePlot) {
       if (!data[i] || data[i].category === 'point' || data[i].category === 'span') continue;
       // A ladder block stores an array per series, not a stackable scalar, and a
@@ -2399,9 +2445,11 @@ export default function TimeSeries(options) {
       // from zero. Both have their own branch above; letting either fall through
       // to this arithmetic would report a hit on a bar that is not there.
       // A laned block is excluded for a third reason: its y is a row index, so
-      // this branch would compare a value against a category.
-      if (isBandedType(data[i].type) || isCumulativeType(data[i].type)
-          || isLanedType(data[i].type)) continue;
+      // this branch would compare a value against a category. Only a type that
+      // declared itself stacked is drawn from zero — anything else (multiline,
+      // multipoint) has its own branch above and must not inherit this one.
+      if (!isStackedType(data[i].type) || isBandedType(data[i].type)
+          || isCumulativeType(data[i].type) || isLanedType(data[i].type)) continue;
       // Mid-cross-fade both resolutions are active and overlap. Only the
       // dominant one is hittable, so the tooltip follows what is actually
       // visible instead of whichever tier happens to sit first in activePlot.
@@ -3340,6 +3388,46 @@ export default function TimeSeries(options) {
     return ymax - ((py - margin.top) / plotHeight) * (ymax - ymin);
   }
 
+  // Render context for the hit helpers in renderers.js: same X/Y/ppms the
+  // renderer saw, with the block's `_vscale` applied to Y exactly as plotData's
+  // scaledCtx does, so hit geometry and ink agree under setRateUnit().
+  function plotHitCtx(plot) {
+    var s = plot._vscale != null ? plot._vscale : 1;
+    return {
+      X: X,
+      Y: function (v) { return Y(v * s); },
+      ppms: ppms,
+      ppv: ppv * s,
+      margin: margin,
+      plotWidth: plotWidth,
+      plotHeight: plotHeight,
+      hidden: hiddenSeries,
+    };
+  }
+
+  // x-axis section of a hover hit: bin centre for binned plots, the point's own
+  // time for point plots. Spans have a duration, not a section — no guide line.
+  function hoverSectionTime(item) {
+    if (!settings.hoverLine || !item || item === 'frame' || item.key == null)
+      return null;
+    var p = data[item.plot];
+    if (!p || p.category === 'span') return null;
+    if (p.category === 'point') {
+      var pt = p.data && p.data[item.n];
+      return pt && typeof pt.t === 'number' ? pt.t : null;
+    }
+    if (typeof p.interval_start !== 'number' || typeof p.interval !== 'number')
+      return null;
+    return (p.interval_start + (item.n + 0.5) * p.interval) * 1000;
+  }
+
+  function updateHoverLine(item) {
+    var tm = hoverSectionTime(item);
+    if (tm === hoverLineTm) return;
+    hoverLineTm = tm;
+    if (settings.hoverLine) plotAll();
+  }
+
   function rotateText(text, x, y) {
     c.save();
     c.translate(x, y);
@@ -3552,6 +3640,21 @@ export default function TimeSeries(options) {
 
   // Drawn ISO-week-number boxes, filled by weekNumbers(), read by the hit test.
   var weekLabelRects = [];
+
+  function drawHoverLine() {
+    if (!settings.hoverLine || hoverLineTm == null) return;
+    var x = X(hoverLineTm);
+    if (x < margin.left || x > margin.left + plotWidth) return;
+    c.save();
+    c.beginPath();
+    c.setLineDash([4, 4]);
+    c.lineWidth = 1;
+    c.strokeStyle = settings.colors.hoverLine;
+    c.moveTo(x, margin.top);
+    c.lineTo(x, margin.top + plotHeight);
+    c.stroke();
+    c.restore();
+  }
 
   function redLine() {
     var x = X(now);
@@ -3953,6 +4056,22 @@ export default function TimeSeries(options) {
 
   this.getPartialBins = function () { return settings.partialBins; };
 
+  // Constructor option `hoverLine` (boolean) and runtime toggle. Turning it off
+  // clears the current guide and repaints; turning it on shows the guide on the
+  // next hover move.
+  this.getHoverLine = function () { return !!settings.hoverLine; };
+  this.setHoverLine = function (on) {
+    var next = !!on;
+    if (next === !!settings.hoverLine) return;
+    settings.hoverLine = next;
+    if (!next) hoverLineTm = null;
+    plotAll();
+  };
+  this.toggleHoverLine = function () {
+    self.setHoverLine(!settings.hoverLine);
+    return !!settings.hoverLine;
+  };
+
   this.setYAxisLabel = function (lbl) {
     _yLabel = lbl || '';
     plotAll();
@@ -4120,6 +4239,7 @@ TimeSeries.themes = {
     legendMuted:   '#888',
     legendHover:   'rgba(255,255,255,0.10)',
     selection:   '#7cb8ff',
+    hoverLine:   'rgba(180,200,230,0.45)',
   },
 
   // ── High contrast (WCAG-friendly) ────────────────────────────────────────
@@ -4158,6 +4278,7 @@ TimeSeries.themes = {
     legendMuted:   '#333333',
     legendHover:   '#eeeeee',
     selection:   '#0050c8',
+    hoverLine:   'rgba(0,0,0,0.65)',
   },
 
   // ── Warm (amber / sepia) ─────────────────────────────────────────────────
@@ -4196,5 +4317,6 @@ TimeSeries.themes = {
     legendMuted:   '#b08040',
     legendHover:   'rgba(160,110,60,0.12)',
     selection:   '#a05a10',
+    hoverLine:   'rgba(90,55,15,0.45)',
   },
 };
