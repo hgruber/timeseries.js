@@ -186,7 +186,8 @@ test('the tooltip lists every visible multiline series at the hovered slot', asy
   const tip = TimeSeries.attachTooltip(ts);
   const x = p.xMs((START + 2 * INTERVAL + INTERVAL / 2) * 1000);
 
-  // Hover near line a; title row stays the hit series, other series follow.
+  // Hover near line a; the hit series is highlighted as the title row and
+  // every series row (title included) is ordered descending by value.
   ts.getCanvas().onmousemove({ clientX: x, clientY: p.y(40) });
   let text = tip.el.textContent;
   assert.match(text, /a/, 'hovered series');
@@ -197,11 +198,16 @@ test('the tooltip lists every visible multiline series at the hovered slot', asy
   assert.match(text, /60/);
   const extra = tip.el.children.filter(c => c.className === 'ts-tooltip-series');
   assert.equal(extra.length, 2, 'two non-hovered series rows');
-
-  // Every series row carries only the value; the interval appears once, in
-  // the time row, not in parentheses on the title row.
-  const title = tip.el.children[0];
-  assert.equal(title.children[title.children.length - 1].textContent, '40');
+  const rowLabels = tip.el.children
+    .filter(c => c.className === 'ts-tooltip-series' || c.className === 'ts-tooltip-title')
+    .map(r => r.children[1].textContent);
+  const rowValues = tip.el.children
+    .filter(c => c.className === 'ts-tooltip-series' || c.className === 'ts-tooltip-title')
+    .map(r => r.children[2].textContent);
+  assert.deepEqual(rowLabels, ['c', 'a', 'b'], 'rows ordered descending by value');
+  assert.deepEqual(rowValues, ['60', '40', '20']);
+  assert.equal(tip.el.children[1].className, 'ts-tooltip-title',
+    'the hovered series keeps its highlighted title row, sorted in place');
   assert.equal((text.match(/1h/g) || []).length, 1, 'interval printed once');
   const timeRow = tip.el.children[tip.el.children.length - 1];
   assert.match(timeRow.textContent, /1h/);

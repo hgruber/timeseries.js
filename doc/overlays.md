@@ -32,10 +32,11 @@ Numeric ladder entries print as `p95`, `p50`; string ones (`'avg'`, `'min'`) ver
 each number.
 
 With the [hover guide](configuration.md#every-option) on, a `multiline` block is a
-crosshair and the tooltip lists every **visible series** at the hovered slot: the hit series
-stays the title row, the other series follow as swatch, label and value rows. Every row
-shows only its value; the interval appears once, in the time row. Hidden and non-numeric
-series are left out. `ctx.otherSeries` carries the extra rows for custom formatters, and
+crosshair and the tooltip lists every **visible series** at the hovered slot, ordered
+descending by value: the hit series keeps its highlighted title row, sorted among the
+other series rows (swatch, label and value). Every row shows only its value; the interval
+appears once, in the time row. Hidden and non-numeric series are left out.
+`ctx.otherSeries` carries the other rows, also descending by value, for custom formatters, and
 `ctx.multiSeries` tells whether this crosshair body is active. With `hoverLine: false` the
 tooltip stays single-series and keeps the `(value · interval)` title as before.
 

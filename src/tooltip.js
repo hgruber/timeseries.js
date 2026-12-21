@@ -206,47 +206,66 @@ export function attachTooltip(ts, options) {
   function defaultContent(ctx) {
     var nodes = [];
 
-    var title = div('ts-tooltip-title');
-    Object.assign(title.style, {
-      display: 'flex', alignItems: 'center', gap: '5px',
-      fontWeight: '600', color: theme.tooltipTitle,
-    });
-    if (ctx.color) title.appendChild(swatch(ctx.color));
-    title.appendChild(span(ctx.label));
+    function titleRow() {
+      var title = div('ts-tooltip-title');
+      Object.assign(title.style, {
+        display: 'flex', alignItems: 'center', gap: '5px',
+        fontWeight: '600', color: theme.tooltipTitle,
+      });
+      if (ctx.color) title.appendChild(swatch(ctx.color));
+      title.appendChild(span(ctx.label));
 
-    // In crosshair mode every series row carries just its value — the interval
-    // appears once in the time row, so the hovered row and the following rows
-    // read the same way.
-    var meta = (ctx.multiSeries && typeof ctx.value === 'number')
-      ? valueFormat(ctx.value) : metaText(ctx);
-    if (meta) {
-      var m = span(meta, 'ts-tooltip-value');
-      m.style.color = theme.tooltipText;
-      m.style.fontWeight = '400';
-      if (ctx.multiSeries) {
-        m.style.marginLeft = 'auto';
-        m.style.paddingLeft = '10px';
+      // In crosshair mode every series row carries just its value — the interval
+      // appears once in the time row, so the hovered row and the following rows
+      // read the same way.
+      var meta = (ctx.multiSeries && typeof ctx.value === 'number')
+        ? valueFormat(ctx.value) : metaText(ctx);
+      if (meta) {
+        var m = span(meta, 'ts-tooltip-value');
+        m.style.color = theme.tooltipText;
+        m.style.fontWeight = '400';
+        if (ctx.multiSeries) {
+          m.style.marginLeft = 'auto';
+          m.style.paddingLeft = '10px';
+        }
+        title.appendChild(m);
       }
-      title.appendChild(m);
+      return title;
     }
-    nodes.push(title);
 
-    if (Array.isArray(ctx.otherSeries)) {
-      for (const s of ctx.otherSeries) {
-        var srow = div('ts-tooltip-series');
-        Object.assign(srow.style, {
-          display: 'flex', alignItems: 'center', gap: '5px',
-        });
-        srow.appendChild(swatch(s.color));
-        var name = span(s.label);
-        name.style.color = theme.tooltipMuted;
-        srow.appendChild(name);
-        var val = span(valueFormat(s.value));
-        val.style.marginLeft = 'auto';
-        val.style.paddingLeft = '10px';
-        val.style.color = theme.tooltipText;
-        srow.appendChild(val);
-        nodes.push(srow);
+    function seriesRow(s) {
+      var srow = div('ts-tooltip-series');
+      Object.assign(srow.style, {
+        display: 'flex', alignItems: 'center', gap: '5px',
+      });
+      srow.appendChild(swatch(s.color));
+      var name = span(s.label);
+      name.style.color = theme.tooltipMuted;
+      srow.appendChild(name);
+      var val = span(valueFormat(s.value));
+      val.style.marginLeft = 'auto';
+      val.style.paddingLeft = '10px';
+      val.style.color = theme.tooltipText;
+      srow.appendChild(val);
+      return srow;
+    }
+
+    if (ctx.multiSeries && typeof ctx.value === 'number') {
+      // The crosshair reads as a ranked list: the hovered series keeps its
+      // highlighted title row, sorted among the other series rows, largest
+      // value first.
+      var rows = [{ value: ctx.value, hovered: true }];
+      if (Array.isArray(ctx.otherSeries)) {
+        for (const s of ctx.otherSeries)
+          rows.push({ value: s.value, series: s });
+      }
+      rows.sort(function(a, b) { return b.value - a.value; });
+      for (const r of rows)
+        nodes.push(r.hovered ? titleRow() : seriesRow(r.series));
+    } else {
+      nodes.push(titleRow());
+      if (Array.isArray(ctx.otherSeries)) {
+        for (const s of ctx.otherSeries) nodes.push(seriesRow(s));
       }
     }
 
@@ -305,6 +324,7 @@ export function attachTooltip(ts, options) {
         value: v,
       });
     }
+    out.sort(function(a, b) { return b.value - a.value; });
     return out;
   }
 
