@@ -12,6 +12,16 @@ Each release section is used verbatim as the body of the matching
 [GitHub release](https://github.com/hgruber/timeseries.js/releases), so write it
 for a reader who has not seen the commits.
 
+## [0.10.12] - 2026-12-21
+
+### Changed
+
+- **The multiline crosshair tooltip orders its series descending by value.** With the
+  hover guide on, the tooltip at a multiline slot lists every visible series largest
+  value first; the hovered series keeps its highlighted title row, sorted among the
+  others rather than pinned on top. `ctx.otherSeries` passed to custom formatters
+  carries the other series in the same descending order.
+
 ## [0.10.11] - 2026-12-19
 
 ### Added
@@ -556,7 +566,8 @@ For anyone arriving at the project with this release, the library covers:
 - Opt-in tooltip and series-visibility legend overlays that follow the palette.
 - Four built-in themes and a fully overridable colour palette.
 
-[Unreleased]: https://github.com/hgruber/timeseries.js/compare/v0.10.11...HEAD
+[Unreleased]: https://github.com/hgruber/timeseries.js/compare/v0.10.12...HEAD
+[0.10.12]: https://github.com/hgruber/timeseries.js/compare/v0.10.11...v0.10.12
 [0.10.11]: https://github.com/hgruber/timeseries.js/compare/v0.10.10...v0.10.11
 [0.10.8]: https://github.com/hgruber/timeseries.js/compare/v0.10.7...v0.10.8
 [0.10.7]: https://github.com/hgruber/timeseries.js/compare/v0.10.6...v0.10.7
